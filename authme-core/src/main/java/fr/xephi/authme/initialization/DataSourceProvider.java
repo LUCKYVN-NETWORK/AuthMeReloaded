@@ -8,6 +8,7 @@ import fr.xephi.authme.datasource.DataSourceType;
 import fr.xephi.authme.datasource.MariaDB;
 import fr.xephi.authme.datasource.MySQL;
 import fr.xephi.authme.datasource.PostgreSqlDataSource;
+import fr.xephi.authme.datasource.RegistrationLookupDataSource;
 import fr.xephi.authme.datasource.SQLite;
 import fr.xephi.authme.datasource.mysqlextensions.MySqlExtensionsFactory;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
@@ -83,6 +84,7 @@ public class DataSourceProvider implements Provider<DataSource> {
         if (settings.getProperty(DatabaseSettings.USE_CACHING)) {
             dataSource = new CacheDataSource(dataSource, playerCache);
         }
+        dataSource = new RegistrationLookupDataSource(dataSource, settings, bukkitService);
         if (DataSourceType.SQLITE.equals(dataSourceType)) {
             checkDataSourceSize(dataSource);
         }

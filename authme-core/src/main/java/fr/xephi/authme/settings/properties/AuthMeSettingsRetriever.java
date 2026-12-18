@@ -23,6 +23,7 @@ public final class AuthMeSettingsRetriever {
             DatabaseSettings.class,  PluginSettings.class,    RestrictionSettings.class,
             EmailSettings.class,     HooksSettings.class,     ProtectionSettings.class,
             PurgeSettings.class,     SecuritySettings.class,  RegistrationSettings.class,
-            LimboSettings.class,     BackupSettings.class,    PremiumSettings.class);
+            LimboSettings.class,     BackupSettings.class,    PremiumSettings.class,
+            RegistrationLookupSettings.class);
     }
 }

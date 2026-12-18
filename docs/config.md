@@ -86,6 +86,25 @@ DataSource:
     # The maximum lifetime of a connection in the pool, default = 1800 seconds
     # You should set this at least 30 seconds less than mysql server wait_timeout
     maxLifetime: 1800
+    registrationLookup:
+        # Accelerate registration-status lookups with a Bloom filter of all registered names.
+        # The filter only answers 'definitely not registered'; all other answers go to the database.
+        # Default: disabled. When disabled, behavior is identical to previous versions.
+        enabled: false
+        # Expected number of registered accounts, used to size the filter.
+        # If the actual count is higher, the false positive rate grows gradually (never unsafe).
+        expectedEntries: 500000
+        # Target false positive rate of the filter (0.01 = 1%). Higher = less memory.
+        falsePositiveRate: 0.01
+        # Interval in minutes to rebuild the filter from the database asynchronously.
+        # Bounds staleness caused by external edits to the database.
+        # 0 disables the periodic resync (the filter is still kept up to date
+        # by this plugin's own writes).
+        resyncMinutes: 15
+        # Set to true if anything outside this server writes to the account table
+        # (website registration, another proxy node, other tools sharing the same database).
+        # The filter is then bypassed entirely, because it could miss externally created accounts.
+        sharedDatabase: false
 ExternalBoardOptions:
     # Column for storing players groups
     mySQLColumnGroup: ''
