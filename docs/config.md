@@ -252,8 +252,7 @@ settings:
         # permission: /authme.admin.accounts
         displayOtherAccounts: true
         # Spawn priority; values: authme, essentials, cmi, multiverse, default, server
-        # Use "server" to apply the world's spawnRadius gamerule (players land at a random position
-        # within the configured radius around the world spawn).
+        # Use "server" for the exact world spawn (spawnRadius gamerule is ignored).
         # Use "default" for the exact world spawn.
         spawnPriority: authme,essentials,cmi,multiverse,default
         # Maximum Login authorized by IP

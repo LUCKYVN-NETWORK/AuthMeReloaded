@@ -17,7 +17,6 @@ import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -359,7 +358,6 @@ class TeleportationServiceTest {
     void shouldNotTeleportToSpawnForOtherCaseInWorld() {
         // given
         given(settings.getProperty(RestrictionSettings.FORCE_SPAWN_LOCATION_AFTER_LOGIN)).willReturn(true);
-        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(false);
         Player player = mock(Player.class);
         Location spawn = mockLocation();
         PlayerAuth auth = mock(PlayerAuth.class);
@@ -376,163 +374,41 @@ class TeleportationServiceTest {
         verifyNoInteractions(bukkitService, spawnLoader);
     }
 
+    // Spawn lock: players stay at the spawn after login and are never teleported back
     @Test
-    void shouldTeleportBackToPlayerAuthLocation() {
+    void shouldNotTeleportBackToQuitLocationAfterLogin() {
         // given
-        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);
-        given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);
-
         PlayerAuth auth = createAuthWithLocation();
         auth.setWorld("myWorld");
-        World world = mock(World.class);
-        given(bukkitService.getWorld("myWorld")).willReturn(world);
-
         Player player = mock(Player.class);
-        given(player.isOnline()).willReturn(true);
         LimboPlayer limbo = mock(LimboPlayer.class);
-        Location limboLocation = mockLocation();
-        given(limbo.getLocation()).willReturn(limboLocation);
-        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
+        given(limbo.getLocation()).willReturn(mockLocation());
 
         // when
         teleportationService.teleportOnLogin(player, auth, limbo);
 
         // then
-        ArgumentCaptor<Location> locationCaptor = ArgumentCaptor.forClass(Location.class);
-        verify(platformAdapter).teleportPlayer(eq(player), locationCaptor.capture());
-        assertCorrectLocation(locationCaptor.getValue(), auth, world);
+        verifyNoInteractions(platformAdapter, bukkitService, spawnLoader);
     }
 
     @Test
-    void shouldTeleportAccordingToPlayerAuthAndPlayerWorldAsFallback() {
+    void shouldNotTeleportBackToRememberedJoinLocationAfterLogin() {
         // given
-        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);
-        given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);
-
-        PlayerAuth auth = createAuthWithLocation();
-        auth.setWorld("myWorld");
-        given(bukkitService.getWorld("myWorld")).willReturn(null);
-
-        Player player = mock(Player.class);
-        given(player.isOnline()).willReturn(true);
-        World world = mock(World.class);
-        given(player.getWorld()).willReturn(world);
-        LimboPlayer limbo = mock(LimboPlayer.class);
-        Location limboLocation = mockLocation();
-        given(limbo.getLocation()).willReturn(limboLocation);
-        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
-
-        // when
-        teleportationService.teleportOnLogin(player, auth, limbo);
-
-        // then
-        ArgumentCaptor<Location> locationCaptor = ArgumentCaptor.forClass(Location.class);
-        verify(platformAdapter).teleportPlayer(eq(player), locationCaptor.capture());
-        assertCorrectLocation(locationCaptor.getValue(), auth, world);
-    }
-
-    @Test
-    void shouldNotTeleportIfPlayerIsAlreadyAtQuitLocation() {
-        // given
-        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);
-        given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);
-
-        PlayerAuth auth = createAuthWithLocation();
-        auth.setWorld("myWorld");
-        World world = mock(World.class);
-        given(bukkitService.getWorld("myWorld")).willReturn(world);
-
-        Player player = mock(Player.class);
-        given(player.getLocation()).willReturn(new Location(world, auth.getQuitLocX(), auth.getQuitLocY(),
-            auth.getQuitLocZ(), 90.0f, 45.0f));
-
-        // when
-        teleportationService.teleportOnLogin(player, auth, null);
-
-        // then
-        verify(bukkitService).getWorld("myWorld");
-        verify(player).getLocation();
-        verifyNoInteractions(platformAdapter, spawnLoader);
-    }
-
-    @Test
-    void shouldUseRememberedJoinLocationIfQuitLocationIsStillAtSchemaDefaults() {
-        // given
-        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);
-        given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);
-
-        PlayerAuth auth = PlayerAuth.builder()
-            .name("bobby")
-            .build();
+        PlayerAuth auth = PlayerAuth.builder().name("bobby").build();
         Player player = mock(Player.class);
         given(player.getName()).willReturn("Bobby");
-        given(player.isOnline()).willReturn(true);
-        World world = mock(World.class);
-        Location rememberedJoinLocation = new Location(world, 12.0, 70.0, -8.0);
-        teleportationService.rememberOriginalJoinLocation("Bobby", rememberedJoinLocation);
-        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
+        teleportationService.rememberOriginalJoinLocation("Bobby", new Location(mock(World.class), 12.0, 70.0, -8.0));
 
         // when
         teleportationService.teleportOnLogin(player, auth, null);
 
         // then
-        ArgumentCaptor<Location> locationCaptor = ArgumentCaptor.forClass(Location.class);
-        verify(platformAdapter).teleportPlayer(eq(player), locationCaptor.capture());
-        assertThat(locationCaptor.getValue(), equalTo(rememberedJoinLocation));
-        verifyNoInteractions(spawnLoader);
-    }
-
-    @Test
-    void shouldUseLimboLocationIfQuitLocationIsStillAtSchemaDefaults() {
-        // given
-        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);
-        given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);
-
-        PlayerAuth auth = PlayerAuth.builder()
-            .name("bobby")
-            .build();
-        Player player = mock(Player.class);
-        given(player.isOnline()).willReturn(true);
-        LimboPlayer limbo = mock(LimboPlayer.class);
-        Location limboLocation = mockLocation();
-        given(limbo.getLocation()).willReturn(limboLocation);
-        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
-
-        // when
-        teleportationService.teleportOnLogin(player, auth, limbo);
-
-        // then
-        verify(platformAdapter).teleportPlayer(player, limboLocation);
-        verifyNoInteractions(spawnLoader);
-    }
-
-    @Test
-    void shouldTeleportWithLimboPlayerIfSaveQuitLocIsDisabled() {
-        // given
-        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);
-        given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(false);
-
-        PlayerAuth auth = createAuthWithLocation();
-        Player player = mock(Player.class);
-        given(player.isOnline()).willReturn(true);
-        LimboPlayer limbo = mock(LimboPlayer.class);
-        Location location = mockLocation();
-        given(limbo.getLocation()).willReturn(location);
-        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
-
-        // when
-        teleportationService.teleportOnLogin(player, auth, limbo);
-
-        // then
-        verify(platformAdapter).teleportPlayer(player, location);
+        verifyNoInteractions(platformAdapter, bukkitService, spawnLoader);
     }
 
     @Test
     void shouldNotTeleportForNullLocationInLimboPlayer() {
         // given
-        given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(false);
-        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);
-
         PlayerAuth auth = PlayerAuth.builder().name("bobby").build();
         Player player = mock(Player.class);
         LimboPlayer limbo = mock(LimboPlayer.class);
@@ -543,13 +419,6 @@ class TeleportationServiceTest {
         // then
         verifyNoInteractions(platformAdapter);
         verify(limbo).getLocation();
-    }
-
-    private static void assertCorrectLocation(Location location, PlayerAuth auth, World world) {
-        assertThat(location.getX(), equalTo(auth.getQuitLocX()));
-        assertThat(location.getY(), equalTo(auth.getQuitLocY()));
-        assertThat(location.getZ(), equalTo(auth.getQuitLocZ()));
-        assertThat(location.getWorld(), equalTo(world));
     }
 
     // We check that the World in Location is set, this method creates a mock World in Location for us

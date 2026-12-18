@@ -6,7 +6,6 @@ import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.limbo.LimboPlayer;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.events.AbstractTeleportEvent;
-import fr.xephi.authme.events.AuthMeTeleportEvent;
 import fr.xephi.authme.events.FirstSpawnTeleportEvent;
 import fr.xephi.authme.events.SpawnTeleportEvent;
 import fr.xephi.authme.initialization.Reloadable;
@@ -198,30 +197,6 @@ public class TeleportationService implements Reloadable {
         if (mustForceSpawnAfterLogin(worldName)) {
             logger.debug("Teleporting `{0}` to spawn because of 'force-spawn after login'", player.getName());
             teleportToSpawn(player, true);
-        } else if (settings.getProperty(TELEPORT_UNAUTHED_TO_SPAWN)) {
-            if (settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)) {
-                Location location = buildLocationFromAuth(player, auth);
-                if (shouldUseJoinLocationAsFallback(auth, joinLocation)) {
-                    logger.debug("Teleporting `{0}` after login, based on the remembered join location",
-                        player.getName());
-                    location = joinLocation;
-                } else if (hasDefaultStoredQuitLocation(auth)) {
-                    logger.debug("Skipping teleport of `{0}` after login: no real quit location saved (resetpos sentinel)",
-                        player.getName());
-                    return;
-                } else {
-                    logger.debug("Teleporting `{0}` after login, based on the player auth", player.getName());
-                }
-                if (hasSamePositionAndWorld(location, player.getLocation())) {
-                    logger.debug("Skipping teleport of `{0}` after login because the player is already there",
-                        player.getName());
-                    return;
-                }
-                teleportBackFromSpawn(player, location);
-            } else if (joinLocation != null) {
-                logger.debug("Teleporting `{0}` after login, based on the remembered join location", player.getName());
-                teleportBackFromSpawn(player, joinLocation);
-            }
         }
     }
 
@@ -332,51 +307,8 @@ public class TeleportationService implements Reloadable {
             && spawnOnLoginWorlds.contains(worldName);
     }
 
-    private static boolean shouldUseJoinLocationAsFallback(PlayerAuth auth, Location joinLocation) {
-        return joinLocation != null
-            && hasDefaultStoredQuitLocation(auth)
-            && !matchesStoredQuitLocation(auth, joinLocation);
-    }
-
-    private Location buildLocationFromAuth(Player player, PlayerAuth auth) {
-        World world = bukkitService.getWorld(auth.getWorld());
-        if (world == null) {
-            world = player.getWorld();
-        }
-        return new Location(world, auth.getQuitLocX(), auth.getQuitLocY(), auth.getQuitLocZ(),
-            auth.getYaw(), auth.getPitch());
-    }
-
-    private static boolean hasDefaultStoredQuitLocation(PlayerAuth auth) {
-        return auth != null
-            && Double.compare(auth.getQuitLocX(), 0.0) == 0
-            && Double.compare(auth.getQuitLocY(), 0.0) == 0
-            && Double.compare(auth.getQuitLocZ(), 0.0) == 0
-            && "world".equals(auth.getWorld());
-    }
-
-    private static boolean matchesStoredQuitLocation(PlayerAuth auth, Location location) {
-        return location != null && location.getWorld() != null
-            && Double.compare(auth.getQuitLocX(), location.getX()) == 0
-            && Double.compare(auth.getQuitLocY(), location.getY()) == 0
-            && Double.compare(auth.getQuitLocZ(), location.getZ()) == 0
-            && auth.getWorld().equals(location.getWorld().getName());
-    }
-
     private static String normalizePlayerName(String name) {
         return name == null ? null : name.toLowerCase(Locale.ROOT);
-    }
-
-    private static boolean hasSamePositionAndWorld(Location first, Location second) {
-        return first != null && second != null
-            && Double.compare(first.getX(), second.getX()) == 0
-            && Double.compare(first.getY(), second.getY()) == 0
-            && Double.compare(first.getZ(), second.getZ()) == 0
-            && first.getWorld() == second.getWorld();
-    }
-
-    private void teleportBackFromSpawn(final Player player, final Location location) {
-        performTeleportation(player, new AuthMeTeleportEvent(player, location));
     }
 
     private void teleportToSpawn(final Player player, final boolean isAuthenticated) {

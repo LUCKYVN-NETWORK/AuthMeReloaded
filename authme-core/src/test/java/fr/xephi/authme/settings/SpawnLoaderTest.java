@@ -9,7 +9,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeAll;
@@ -26,16 +25,14 @@ import java.io.IOException;
 import java.util.List;
 
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.both;
-import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.greaterThanOrEqualTo;
-import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * Test for {@link SpawnLoader}.
@@ -153,145 +150,22 @@ class SpawnLoaderTest {
     }
 
     @Test
-    void shouldReturnExactWorldSpawnForServerPriorityWithZeroRadius() {
+    void shouldReturnExactWorldSpawnForServerPriority() {
         // given
         given(settings.getProperty(RestrictionSettings.SPAWN_PRIORITY)).willReturn("server");
         spawnLoader.reload();
 
         World world = mock(World.class);
-        Location worldSpawn = new Location(world, 10.0, 64.0, -5.0);
+        Location worldSpawn = new Location(world, 100.0, 64.0, 200.0, 45.0f, 10.0f);
         given(world.getSpawnLocation()).willReturn(worldSpawn);
-        given(world.getGameRuleValue(GameRule.SPAWN_RADIUS)).willReturn(0);
 
         // when
         Location result = spawnLoader.getSpawnLocation(world);
 
-        // then
+        // then - spawn lock: always the exact world spawn, the spawnRadius gamerule is never consulted
         assertThat(result, equalTo(worldSpawn));
-    }
-
-    @Test
-    void shouldReturnExactYAndFaceTowardCenterWhenBaseYIsAlreadySafe() {
-        // given
-        given(settings.getProperty(RestrictionSettings.SPAWN_PRIORITY)).willReturn("server");
-        spawnLoader.reload();
-
-        World world = mock(World.class);
-        // worldSpawn at (100, 64, 200); place the result due east (+X) so the expected yaw is -90°
-        Location worldSpawn = new Location(world, 100.0, 64.0, 200.0);
-        given(world.getSpawnLocation()).willReturn(worldSpawn);
-        // radius=0 forces dx=dz=0 → exact worldSpawn → returned as-is (no yaw recalculation)
-        given(world.getGameRuleValue(GameRule.SPAWN_RADIUS)).willReturn(10);
-
-        Block passable = mock(Block.class);
-        given(passable.isPassable()).willReturn(true);
-        given(world.getBlockAt(anyInt(), eq(64), anyInt()))
-            .willReturn(passable);
-        given(world.getBlockAt(anyInt(), eq(65), anyInt()))
-            .willReturn(passable);
-
-        // when
-        Location result = spawnLoader.getSpawnLocation(world);
-
-        // then – position within radius, Y unchanged, pitch = 0
-        assertThat(result.getX(), both(greaterThanOrEqualTo(90.5)).and(lessThanOrEqualTo(110.5)));
-        assertThat(result.getZ(), both(greaterThanOrEqualTo(190.5)).and(lessThanOrEqualTo(210.5)));
-        assertThat(result.getY(), equalTo(64.0));
-        assertThat((double) result.getPitch(), closeTo(0.0, 0.001));
-        // yaw must point from the result position toward worldSpawn (100, 200)
-        double expectedYaw = Math.toDegrees(Math.atan2(-(100.0 - result.getX()), 200.0 - result.getZ()));
-        assertThat((double) result.getYaw(), closeTo(expectedYaw, 0.001));
-    }
-
-    @Test
-    void shouldSearchDownwardWhenBaseYIsInAVoid() {
-        // given – foot at baseY is passable but head (baseY+1) is solid (1-block-high gap, e.g. near Nether ceiling)
-        given(settings.getProperty(RestrictionSettings.SPAWN_PRIORITY)).willReturn("server");
-        spawnLoader.reload();
-
-        World world = mock(World.class);
-        Location worldSpawn = new Location(world, 0.0, 70.0, 0.0);
-        given(world.getSpawnLocation()).willReturn(worldSpawn);
-        given(world.getGameRuleValue(GameRule.SPAWN_RADIUS)).willReturn(5);
-
-        Block passable = mock(Block.class);
-        given(passable.isPassable()).willReturn(true);
-        Block solid = mock(Block.class);
-        given(solid.isPassable()).willReturn(false);
-
-        // y=70 passable, y=71 solid → initial check fails; foot is passable → search downward
-        given(world.getBlockAt(anyInt(), eq(70), anyInt()))
-            .willReturn(passable);
-        given(world.getBlockAt(anyInt(), eq(71), anyInt()))
-            .willReturn(solid);
-        // y=69 passable → isPassable(69) && isPassable(70) = true → safe at y=69
-        given(world.getBlockAt(anyInt(), eq(69), anyInt()))
-            .willReturn(passable);
-
-        // when
-        Location result = spawnLoader.getSpawnLocation(world);
-
-        // then – first clear 2-block gap found going downward is at y=69
-        assertThat(result.getY(), equalTo(69.0));
-    }
-
-    @Test
-    void shouldSearchUpwardWhenBaseYIsInsideASolidBlock() {
-        // given – baseY is inside a solid block (e.g. underground)
-        given(settings.getProperty(RestrictionSettings.SPAWN_PRIORITY)).willReturn("server");
-        spawnLoader.reload();
-
-        World world = mock(World.class);
-        Location worldSpawn = new Location(world, 0.0, 60.0, 0.0);
-        given(world.getSpawnLocation()).willReturn(worldSpawn);
-        given(world.getGameRuleValue(GameRule.SPAWN_RADIUS)).willReturn(5);
-
-        Block passable = mock(Block.class);
-        given(passable.isPassable()).willReturn(true);
-        Block solid = mock(Block.class);
-        given(solid.isPassable()).willReturn(false);
-
-        // y=60 is solid → search upward
-        given(world.getBlockAt(anyInt(), eq(60), anyInt()))
-            .willReturn(solid);
-        // y=61 solid, y=62 solid, y=63 passable, y=64 passable → safe at y=63
-        given(world.getBlockAt(anyInt(), eq(61), anyInt()))
-            .willReturn(solid);
-        given(world.getBlockAt(anyInt(), eq(62), anyInt()))
-            .willReturn(solid);
-        given(world.getBlockAt(anyInt(), eq(63), anyInt()))
-            .willReturn(passable);
-        given(world.getBlockAt(anyInt(), eq(64), anyInt()))
-            .willReturn(passable);
-
-        // when
-        Location result = spawnLoader.getSpawnLocation(world);
-
-        // then
-        assertThat(result.getY(), equalTo(63.0));
-    }
-
-    @Test
-    void shouldFallbackToExactWorldSpawnWhenNoSafeSpotFoundWithinMargin() {
-        // given
-        given(settings.getProperty(RestrictionSettings.SPAWN_PRIORITY)).willReturn("server");
-        spawnLoader.reload();
-
-        World world = mock(World.class);
-        Location worldSpawn = new Location(world, 12.0, 64.0, -34.0);
-        given(world.getSpawnLocation()).willReturn(worldSpawn);
-        given(world.getGameRuleValue(GameRule.SPAWN_RADIUS)).willReturn(5);
-
-        Block solid = mock(Block.class);
-        given(solid.isPassable()).willReturn(false);
-        given(world.getBlockAt(anyInt(), anyInt(), anyInt()))
-            .willReturn(solid);
-
-        // when
-        Location result = spawnLoader.getSpawnLocation(world);
-
-        // then – falls back to exact worldSpawn (X/Y/Z unchanged)
-        assertThat(result, equalTo(worldSpawn));
+        verify(world, never()).getGameRuleValue(any(GameRule.class));
+        verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
     }
 
     @Test
